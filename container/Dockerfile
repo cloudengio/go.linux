@@ -1,4 +1,4 @@
-FROM golang:1.25.5
+FROM golang:1.27.5
 
 ENV CGO_ENABLED=1
 
