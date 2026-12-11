@@ -13,8 +13,8 @@ import (
 	"fmt"
 	"io/fs"
 	"os/exec"
+	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -32,11 +32,7 @@ func init() {
 
 func TestKeyrings(t *testing.T) {
 	ctx := context.Background()
-	joinSessionKeyring(t)
-	kr, err := keyrings.New()
-	if err != nil {
-		t.Fatalf("New failed: %v", err)
-	}
+	kr, _ := testKeyring(t, "go-linux-keyrings-test")
 
 	name := fmt.Sprintf("test-key-%d", time.Now().UnixNano())
 	data := []byte("secret-data")
@@ -77,35 +73,27 @@ func runKeyctl(t *testing.T, args ...string) string {
 	return string(bytes.TrimSpace(out))
 }
 
-func joinSessionKeyring(t *testing.T) {
-	// KEYCTL_JOIN_SESSION_KEYRING = 1
-	// Passing an empty string (or 0 arguments) creates a new session keyring
-	// and attaches this Go process to it.
-	// All exec.Command() calls will now inherit this keyring.
-	_, _, errno := syscall.Syscall(syscall.SYS_KEYCTL, 1, 0, 0)
-	if errno != 0 {
-		t.Fatalf("failed to join session keyring: %v", errno)
-	}
-}
-
+// The keyring is named to keyctl(1) by its serial number rather than as "@s":
+// the test has a keyring of its own, and a child process inherits the session
+// keyring that this one is linked to and so possesses it either way. Joining
+// a new session keyring instead, as this test used to, replaces it for the
+// calling OS thread alone, which leaves the Go runtime free to schedule
+// later goroutines on a thread that no longer possesses what the test wrote.
 func TestKeyctlInterop(t *testing.T) {
 	ctx := t.Context()
-	joinSessionKeyring(t)
+	kr, ring := testKeyring(t, "go-linux-interop-test")
+	ringID := strconv.FormatInt(int64(ring.Id()), 10)
 
 	then := time.Now().UnixNano()
 	name := fmt.Sprintf("test-key-%d", then)
 	data := "secret-data"
 
 	// Test Write
-	out := runKeyctl(t, "add", "user", name, data, "@s")
+	out := runKeyctl(t, "add", "user", name, data, ringID)
 	defer func(key string) {
-		runKeyctl(t, "unlink", key, "@s")
+		runKeyctl(t, "unlink", key, ringID)
 	}(out)
 
-	kr, err := keyrings.New()
-	if err != nil {
-		t.Fatalf("New failed: %v", err)
-	}
 	got, err := kr.ReadFileCtx(ctx, name)
 	if err != nil {
 		t.Fatalf("ReadFileCtx failed: %v", err)
@@ -122,7 +110,7 @@ func TestKeyctlInterop(t *testing.T) {
 		t.Fatalf("WriteFileCtx %v failed: %v", name, err)
 	}
 
-	out = runKeyctl(t, "search", "@s", "user", name)
+	out = runKeyctl(t, "search", ringID, "user", name)
 	defer func() {
 		if err := kr.Delete(ctx, name); err != nil {
 			t.Logf("Delete failed: %v", err)
