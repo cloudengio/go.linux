@@ -155,13 +155,15 @@ WithStoreLockDir sets the directory used for the advisory lock files
 that make a Store's read-modify-write sequences atomic across processes,
 see objstore.NewFileLocker. The default is a directory under os.TempDir.
 
-The directory must be visible to every process sharing the keyring, which
-for the intended use of this package — a keyring passed into a container
-— means that the processes inside the container that share the keyring
-must also share the mount this directory is on. An empty string selects an
-in-process lock instead, and so a Store whose Scope is objstore.ScopeProcess
-rather than objstore.ScopeHost: two processes will then interleave a
-read-modify-write and lose writes.
+The directory must be visible to every process sharing the keyring,
+which for the intended use of this package — a keyring passed into a
+container — means that the processes inside the container that share the
+keyring must also share the mount this directory is on. An empty string
+selects objstore.NewKeyedLocker instead, and so a Store whose Scope is
+objstore.ScopeProcess rather than objstore.ScopeHost: two processes will
+then interleave a read-modify-write and lose writes. That Locker uses the
+process-wide lock, so every Store in this process that selects it excludes
+the others, whichever keyring they are over.
 
 
 ```go
