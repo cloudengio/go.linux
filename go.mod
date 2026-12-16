@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	cloudeng.io/file v0.0.0-20261216214351-d8037625ec5a
-	github.com/cloudengio/keyctl v0.0.0-20261216205144-99890cae9d81
+	github.com/cloudengio/keyctl v0.0.0-20261216224528-1bca990b5cbf
 )
 
 require (
