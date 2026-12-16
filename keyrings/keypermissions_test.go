@@ -19,24 +19,8 @@ import (
 // rather than leaving the kernel's default in place. Verified to fail, by
 // reporting the default permissions, when WriteFileCtx does not call SetPerm.
 func TestWithKeyPermissions(t *testing.T) {
-	parent, err := keyctl.SessionKeyring()
-	if err != nil {
-		t.Fatalf("SessionKeyring: %v", err)
-	}
-	ring, err := keyctl.CreateKeyring(parent, fmt.Sprintf("go-linux-perms-%d", time.Now().UnixNano()))
-	if err != nil {
-		t.Fatalf("CreateKeyring: %v", err)
-	}
-	if err := keyctl.SetPerm(ring, keyctl.PermProcessAll|keyctl.PermUserAll); err != nil {
-		t.Fatalf("SetPerm on the keyring: %v", err)
-	}
-	t.Cleanup(func() { _ = keyctl.Unlink(parent, ring) })
-
 	const want = keyctl.PermProcessAll | keyctl.PermUserAll
-	kr, err := keyrings.New(keyrings.WithKeyring(ring), keyrings.WithKeyPermissions(want))
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
+	kr, ring := testKeyring(t, "go-linux-perms", keyrings.WithKeyPermissions(want))
 
 	name := fmt.Sprintf("perm-key-%d", time.Now().UnixNano())
 	if err := kr.WriteFileCtx(t.Context(), name, []byte("secret"), 0); err != nil {
@@ -62,6 +46,7 @@ func TestWithKeyPermissions(t *testing.T) {
 		if info.Perm != want {
 			t.Errorf("key %q has permissions %v, want %v", name, info.Perm, want)
 		}
+		break
 	}
 	if !found {
 		t.Errorf("key %q was not found in the keyring", name)

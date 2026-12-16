@@ -36,7 +36,7 @@ import (
 //
 // The keys the Store writes are covered by DefaultKeyPermissions, which is
 // there for the same reason.
-func testKeyring(t *testing.T, name string) (*keyrings.T, keyctl.Keyring) {
+func testKeyring(t *testing.T, name string, opts ...keyrings.Option) (*keyrings.T, keyctl.Keyring) {
 	t.Helper()
 	parent, err := keyctl.SessionKeyring()
 	if err != nil {
@@ -53,7 +53,7 @@ func testKeyring(t *testing.T, name string) (*keyrings.T, keyctl.Keyring) {
 		_ = keyctl.Unlink(parent, ring)
 	})
 
-	kr, err := keyrings.New(keyrings.WithKeyring(ring))
+	kr, err := keyrings.New(append([]keyrings.Option{keyrings.WithKeyring(ring)}, opts...)...)
 	if err != nil {
 		t.Fatalf("New failed: %v", err)
 	}
