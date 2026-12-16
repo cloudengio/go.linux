@@ -152,7 +152,19 @@ func (s *T) WriteFileCtx(_ context.Context, name string, data []byte, _ fs.FileM
 	if s.opts.perm == 0 {
 		return nil
 	}
-	return mapError(keyctl.SetPerm(key, s.opts.perm))
+	if err := keyctl.SetPerm(key, s.opts.perm); err != nil {
+		// The key exists but is not protected as asked for, and SetPerm is
+		// the call most likely to be refused here, since it requires
+		// possession of the key: see T. Returning the error whilst leaving a
+		// key behind with the kernel's default permissions would be both a
+		// write the caller is told did not happen and a secret stored more
+		// permissively than it asked for, so the key is removed first. The
+		// unlink is not reported on: the error to answer with is the one that
+		// says why the write did not stand.
+		_ = keyctl.Unlink(s.opts.keyring, key)
+		return mapError(err)
+	}
+	return nil
 }
 
 func (s *T) WriteFile(name string, data []byte, mode fs.FileMode) error {
